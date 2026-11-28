@@ -1,132 +1,70 @@
 # storywriter
 
-Ollama を使って、既存の小説本文の続きを執筆するスクリプトです。コマンドラインのほか、Electron の画面からも実行できます。
+Continue an existing novel with [Ollama](https://ollama.com/). Use the Python CLI or the Electron desktop UI.
 
-入力テキストから世界観とプロットを抽出し、指定した数のシーンを本編として書き足します。`--plot-only` を付けると本編は書かず、プロットへこれから書くシーンだけを追加します。外部ライブラリは使わず、Python 3 の標準ライブラリだけで動作します。
+The tool extracts worldview and plot from your manuscript, then writes the next scenes. With `--plot-only` it only extends the plot. Python scripts use the standard library only (3.10+).
 
-## 必要環境
+[日本語の説明は README.ja.md を参照してください。](README.ja.md)
 
-- Python 3.10 以降
-- [Ollama](https://ollama.com/) が起動していること
-- 使用するモデルが Ollama に入っていること
+## Requirements
 
-デフォルトモデルは次の通りです。
+- Python 3.10+
+- A running [Ollama](https://ollama.com/) instance
+- The model you want to use must be available in Ollama
+
+Default model:
 
 ```text
 hf.co/bartowski/Ateron_Gemma-4-Novelist-Eclipse-31B-GGUF:Q4_K_M
 ```
-
-未取得の場合は、あらかじめ pull してください。
 
 ```bash
 ollama pull hf.co/bartowski/Ateron_Gemma-4-Novelist-Eclipse-31B-GGUF:Q4_K_M
 ollama serve
 ```
 
-## 使い方
+## CLI usage
 
 ```bash
-python storywriter.py 小説.txt
-
-# 同じファイルを再指定すると、世界観・プロットを再利用して本編に追記する
-python storywriter.py 小説.txt
+python storywriter.py novel.txt
+python storywriter.py novel.txt -n 6
+python storywriter.py novel.txt --fresh
+python storywriter.py novel.txt --news
+python storywriter.py novel.txt --plot-only -n 6
+python storywriter.py novel.txt -q
+python storywriter.py novel.txt --no-shift
+python storywriter.py novel.txt --ending
+python storywriter.py novel.txt -i
 ```
 
-デフォルトでは 3 シーン分の続きを `output/<ファイル名>/本編.txt` に書き出します。
+Re-running the same input reuses worldview/plot and appends to the body. Use `--fresh` to rebuild those files (`stats.txt` and `prompt/` are kept).
+
+### Afterword
 
 ```bash
-# 6 シーン書く
-python storywriter.py 小説.txt -n 6
-
-# モデルや URL を指定する
-python storywriter.py 小説.txt --url http://localhost:11434 --model llama3
-
-# 既存の出力を捨てて最初から生成する
-python storywriter.py 小説.txt --fresh
-
-# まいどなニュースを取り込み、新しいプロットに時事ネタを織り込む
-python storywriter.py 小説.txt --news
-
-# 本編は書かず、プロットへこれから書くシーンだけを追加する
-python storywriter.py 小説.txt --plot-only
-python storywriter.py 小説.txt --plot-only -n 6
-
-# 生成テキストと進捗メッセージの表示を抑える
-python storywriter.py 小説.txt -q
-
-# 同じ出来事の禁止と場面切り替えの促しを外す
-python storywriter.py 小説.txt --no-shift
-
-# 締めくくりとしてシーン末尾をきれいに閉じ、読後感を良くする
-python storywriter.py 小説.txt --ending
-
-# プロットと本文の採用を y/n で確認する
-python storywriter.py 小説.txt -i
+python afterword.py novel.txt
 ```
 
-同じ入力ファイルで再実行すると、既存の世界観・プロットを再利用して `本編.txt` に追記します。`--plot-only` の再実行では本編は触らず、`プロット.txt` にこれから書くシーンを足します。やり直したいときだけ `--fresh` を付けてください（`統計.txt` と `prompt/` のログは残ります）。
+Writes `output/<basename>/あとがき.txt` from worldview and plot.
 
-## 処理の流れ
+### Options
 
-1. 入力テキストを読み、`output/<ファイル名>/ベース.txt` に保存する
-2. `世界観.txt` があれば再利用し、なければ冒頭 2000 字から世界観を抽出する
-3. `プロット.txt` があれば再利用し、なければ世界観を使って既出シーンを抽出する。末尾 2000 字から 2000 字ずつ本文を遡り、長さに応じて既出シーン数を増やす。その後「これからのシーン」を 3 つ作る。これからのシーンはベース本文の言い換えにしない
-4. 世界観・直近 5 シーン・これから書く 1 シーン・本文末尾 2000 字を渡して本文を 1 シーン書く。本編にはベースの再掲を入れず、新しいシーンだけを書く。分量は約 1000 字が基本で、盛り上がる場面では約 1500 字まで伸ばせる
-5. 書いたシーンを `本編.txt` に追記する。モデルの思考タグ（`<|channel>` など）は保存前に取り除く。`-i` のときは保存前に採用するか y/n で確認し、n なら再生成する
-6. プロットは生成後、整形用プロンプトで「1 行 1 シーン・行内改行なし・日本語」に加工してから保存する。`-i` のときは、これから書くシーンの保存前に採用するか y/n で確認し、n なら再生成する。既出シーンの抽出は確認しない
-7. 本編が 5 シーン増えるごとに、最近の本編を読んで世界観に必要な追記がないか確認する。全面書き換えはせず、新しい人物・用語・設定など続きに必要な情報だけを足し、全体は約 1000 字に収める
-8. 指定シーン数に達するまで繰り返す。プロットの未執筆シーンがなくなったら、世界観と末尾 2000 字と既存プロットから次の 3 シーンを追加する。同じ場面の繰り返しになりそうなら場所や時間を切り替える（`--no-shift` でこの促しを外せる）。`--news` がオンなら、[まいどなニュース](https://maidonanews.jp/) の新着から時事を世界観へ合わせて織り込む。`--ending` なら、締めくくりとしてふさわしい着地と読後感を指示する
-9. `--plot-only` のときは 4〜8 の本編執筆を行わない。初回のプロット作成でこれから書くシーンが 3 つ入るため、追加分は `n - 3`（0 未満なら追加なし）。既存プロットの再利用時は `n` シーン追加する。最後の追加が 3 未満なら、その数だけ作る
-10. 実行ごとに `統計.txt` を更新し、AI へ渡したプロンプトを `prompt/` に保存する
-
-## 出力
-
-`output/<入力ファイルの basename>/` に次のファイルが作られます。
-
-| ファイル | 内容 |
-|---|---|
-| `ベース.txt` | 入力本文のコピー |
-| `世界観.txt` | 続きを書くための設定メモ（約 1000 字）。本編 5 シーンごとに必要な情報を追記して更新する |
-| `プロット.txt` | 1 行 1 シーン。`[既出]` は入力本文から抽出、`[済]` は本編に書いたシーン、`[未]` はこれから書くシーン |
-| `本編.txt` | 生成した本文。同じファイルを再指定すると追記される |
-| `統計.txt` | 作成シーン数、処理時間、使用モデルなどの実行記録 |
-| `prompt/` | AI に渡したプロンプトの平文ログ（1 回の呼び出しにつき 1 ファイル） |
-| `時事.txt` | `--news` 時に取得したまいどなニュースの見出し |
-| `あとがき.txt` | `afterword.py` が作る著者視点のあとがき |
-
-## オプション
-
-| オプション | 説明 | デフォルト |
+| Option | Description | Default |
 |---|---|---|
-| `input` | 入力テキストファイル（`.txt` / `.md`、必須） | — |
-| `-n`, `--scenes` | 今回作成する本編シーン数。`--plot-only` 時はプロットへ追加するシーン数 | `3` |
-| `--url` | Ollama の API URL | `http://localhost:11434` |
-| `--model` | 使用するモデル名 | `hf.co/bartowski/Ateron_Gemma-4-Novelist-Eclipse-31B-GGUF:Q4_K_M` |
-| `--timeout` | API タイムアウト（秒） | `1800` |
-| `--fresh` | 世界観・プロット・本編を削除して最初から生成する。統計とプロンプトログは残す | オフ |
-| `--news` | まいどなニュースを取得し、新しいプロットに時事ネタを織り込む | オフ |
-| `--plot-only` | 本編は書かず、プロットへこれから書くシーンだけを追加する | オフ |
-| `-q`, `--quiet` | 生成テキストと進捗メッセージの表示を抑える。エラーと完了メッセージは出す | オフ |
-| `--no-shift` | 同じ出来事の禁止と場面切り替えの促しをプロンプトから外す | オフ |
-| `--ending` | 小説の締めくくりとしてシーン末尾をきれいに閉じ、読後感を良くする | オフ |
-| `-i`, `--interactive` | これから書くプロットとシーン執筆の採用を y/n で確認する。既出プロットは確認しない。n なら再生成する | オフ |
+| `input` | Input text (`.txt` / `.md`, required) | — |
+| `-n`, `--scenes` | Body scenes to write (`--plot-only`: plot scenes) | `3` |
+| `--url` | Ollama API URL | `http://localhost:11434` |
+| `--model` | Ollama model name | see above |
+| `--timeout` | API timeout (seconds) | `1800` |
+| `--fresh` | Rebuild worldview/plot/body | off |
+| `--news` | Fold Maidona News headlines into new plot | off |
+| `--plot-only` | Add upcoming plot scenes only | off |
+| `-q`, `--quiet` | Suppress generation/progress output | off |
+| `--no-shift` | Remove anti-repetition / scene-shift prompts | off |
+| `--ending` | Steer plot/body toward a satisfying ending | off |
+| `-i`, `--interactive` | Confirm upcoming plot and body before saving | off |
 
-生成中のトークンは標準エラー出力にストリーム表示されます。`-q` を付けると生成テキストと進捗を出さず、エラーと完了メッセージだけ残します。大きなモデルでは 1 シーンに数分かかることがあります。
-
-## あとがき
-
-`storywriter.py` と同じ入力ファイルを渡し、既存の `output/<ファイル名>/` にある世界観とプロットから、著者の立場であとがきを作ります。作業フォルダが無いときは何も書きません。
-
-```bash
-python afterword.py 小説.txt
-python afterword.py 小説.txt -q
-```
-
-結果は `output/<ファイル名>/あとがき.txt` に保存します。`--url` / `--model` / `--timeout` / `-q` は `storywriter.py` と同じです。
-
-## グラフィカルフロントエンド
-
-Electron アプリから `storywriter.py` と `afterword.py` を実行できます。入力ファイルの選択、オプションの指定、生成ログの表示、対話モードの採用／不採用、作業フォルダの閲覧ができます。
+## Desktop app
 
 ```bash
 cd app
@@ -134,5 +72,38 @@ npm install
 npm start
 ```
 
-「採用を確認する」をオンにすると、これから書くプロットと本編の保存前に内容を表示し、採用するかどうかを画面上で選べます。既出プロットの抽出では確認しません。
+The UI supports **English** and **日本語** (language switcher in the sidebar). Interactive mode shows accept/reject buttons before saving upcoming plot scenes and body text.
 
+### Releases
+
+Download OS packages from [GitHub Releases](https://github.com/kusakata/storywriter/releases):
+
+- Linux: `.AppImage` / `.tar.gz`
+- Windows: portable `.exe` / `.zip`
+- macOS: `.zip` (when published)
+
+You still need Python 3.10+ and Ollama on the host. Packaged builds look for `python3` / `python` on `PATH` (override with `STORYWRITER_PYTHON`).
+
+### Linux `.desktop`
+
+```bash
+chmod +x app/launch.sh
+cp storywriter.desktop ~/.local/share/applications/
+```
+
+## Output
+
+Files are written under `output/<input basename>/`:
+
+| File | Contents |
+|---|---|
+| `ベース.txt` | Copy of the input |
+| `世界観.txt` | Worldview memo (~1000 chars) |
+| `プロット.txt` | One scene per line (`[既出]` / `[済]` / `[未]`) |
+| `本編.txt` | Generated continuation |
+| `統計.txt` | Run statistics |
+| `prompt/` | Prompt logs |
+| `時事.txt` | News digest when `--news` is on |
+| `あとがき.txt` | Afterword from `afterword.py` |
+
+`STORYWRITER_OUTPUT` can override the output directory (used by the packaged desktop app).

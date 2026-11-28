@@ -78,11 +78,34 @@ button.danger {
   overflow: auto;
 }
 
+.brand-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+  align-items: center;
+}
+
 .brand-kana {
   margin: 0;
   font-size: 0.75rem;
   letter-spacing: 0.18em;
   color: var(--muted);
+}
+
+.lang-switch {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.lang-switch select {
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 6px;
+  padding: 0.15rem 0.3rem;
+  color: var(--ink);
 }
 
 .brand h1 {

@@ -9,8 +9,6 @@ const { spawn } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 
-const PROJECT_ROOT = path.resolve(__dirname, "..");
-const OUTPUT_ROOT = path.join(PROJECT_ROOT, "output");
 const ASK_MARKER = "この内容を採用しますか？ [y/n] ";
 const OUTPUT_FILES = [
   "世界観.txt",
@@ -27,6 +25,23 @@ let child = null;
 let pendingAsk = "";
 let outputWatcher = null;
 let outputPoll = null;
+
+function projectRoot() {
+  if (app.isPackaged) {
+    return path.join(process.resourcesPath, "project");
+  }
+  return path.resolve(__dirname, "..");
+}
+
+function outputRoot() {
+  if (process.env.STORYWRITER_OUTPUT) {
+    return process.env.STORYWRITER_OUTPUT;
+  }
+  if (app.isPackaged) {
+    return path.join(app.getPath("userData"), "output");
+  }
+  return path.join(projectRoot(), "output");
+}
 
 function send(channel, payload) {
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -54,11 +69,17 @@ function createWindow() {
 }
 
 function pythonCommand() {
-  return process.env.STORYWRITER_PYTHON || "python3";
+  if (process.env.STORYWRITER_PYTHON) {
+    return process.env.STORYWRITER_PYTHON;
+  }
+  if (process.platform === "win32") {
+    return "python";
+  }
+  return "python3";
 }
 
 function workDirFor(inputPath) {
-  return path.join(OUTPUT_ROOT, path.parse(inputPath).name);
+  return path.join(outputRoot(), path.parse(inputPath).name);
 }
 
 function readOutputs(inputPath) {
@@ -112,9 +133,12 @@ function parseAsk(before) {
   const text = before.replace(/\r/g, "").replace(/\s+$/, "");
   const match = text.match(/===== (.+?) =====\n([\s\S]*)\n===== \1 =====$/);
   if (!match) {
-    return { kind: "確認", body: text.trim() || "（内容を取得できませんでした）" };
+    return {
+      kind: "Review",
+      body: text.trim() || "(could not capture content)",
+    };
   }
-  return { kind: match[1], body: match[2].trim() || "（空）" };
+  return { kind: match[1], body: match[2].trim() || "(empty)" };
 }
 
 function feedAskBuffer(chunk) {
@@ -130,7 +154,7 @@ function feedAskBuffer(chunk) {
     const before = pendingAsk.slice(0, index);
     pendingAsk = pendingAsk.slice(index + ASK_MARKER.length);
     send("interactive", parseAsk(before));
-    send("status", { state: "ask", message: "採用する内容を確認してください" });
+    send("status", { state: "ask" });
   }
 }
 
@@ -151,14 +175,24 @@ function stopChild(signal = "SIGTERM") {
 
 function spawnScript(scriptName, extraArgs, inputPath) {
   if (child) {
-    return { ok: false, error: "すでに処理が実行中です。" };
+    return {
+      ok: false,
+      error: "A job is already running. / すでに処理が実行中です。",
+    };
   }
   if (!inputPath) {
-    return { ok: false, error: "入力ファイルを選んでください。" };
+    return {
+      ok: false,
+      error: "Select an input file. / 入力ファイルを選んでください。",
+    };
   }
-  const scriptPath = path.join(PROJECT_ROOT, scriptName);
+  const root = projectRoot();
+  const scriptPath = path.join(root, scriptName);
   if (!fs.existsSync(scriptPath)) {
-    return { ok: false, error: `${scriptName} が見つかりません。` };
+    return {
+      ok: false,
+      error: `${scriptName} not found. / ${scriptName} が見つかりません。`,
+    };
   }
   pendingAsk = "";
   watchOutputs(inputPath);
@@ -167,15 +201,19 @@ function spawnScript(scriptName, extraArgs, inputPath) {
     ...process.env,
     PYTHONUNBUFFERED: "1",
     NO_COLOR: "1",
+    STORYWRITER_OUTPUT: outputRoot(),
   };
   delete env.ELECTRON_RUN_AS_NODE;
   const proc = spawn(pythonCommand(), args, {
-    cwd: PROJECT_ROOT,
+    cwd: root,
     env,
     stdio: ["pipe", "pipe", "pipe"],
   });
   child = proc;
-  send("status", { state: "running", message: `${scriptName} を実行しています` });
+  send("status", {
+    state: "running",
+    message: `Running ${scriptName}`,
+  });
 
   const onData = (buf) => {
     const text = stripAnsi(buf.toString("utf8"));
@@ -190,7 +228,7 @@ function spawnScript(scriptName, extraArgs, inputPath) {
     if (child === proc) {
       child = null;
     }
-    send("log", `\n起動に失敗しました: ${err.message}\n`);
+    send("log", `\nFailed to start: ${err.message}\n`);
     send("status", { state: "error", message: err.message });
   });
   proc.on("close", (code, signalName) => {
@@ -201,15 +239,15 @@ function spawnScript(scriptName, extraArgs, inputPath) {
     stopWatch();
     send("outputs", readOutputs(inputPath));
     if (signalName) {
-      send("status", { state: "idle", message: "処理を停止しました" });
+      send("status", { state: "idle" });
       return;
     }
     if (code === 0) {
-      send("status", { state: "done", message: "完了しました" });
+      send("status", { state: "done" });
     } else {
       send("status", {
         state: "error",
-        message: `終了コード ${code}`,
+        message: `exit code ${code}`,
       });
     }
   });
@@ -293,12 +331,12 @@ app.on("before-quit", () => {
 
 ipcMain.handle("select-input", async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
-    title: "小説テキストを選択",
-    defaultPath: PROJECT_ROOT,
+    title: "Select novel text / 小説テキストを選択",
+    defaultPath: app.isPackaged ? app.getPath("documents") : projectRoot(),
     properties: ["openFile"],
     filters: [
-      { name: "テキスト", extensions: ["txt", "md"] },
-      { name: "すべてのファイル", extensions: ["*"] },
+      { name: "Text / テキスト", extensions: ["txt", "md"] },
+      { name: "All files / すべてのファイル", extensions: ["*"] },
     ],
   });
   if (result.canceled || !result.filePaths[0]) {
@@ -326,21 +364,21 @@ ipcMain.handle("run-afterword", (_event, options) => {
 ipcMain.handle("stop", () => {
   const stopped = stopChild("SIGTERM");
   if (stopped) {
-    send("log", "\n処理を停止しました。\n");
-    send("status", { state: "idle", message: "処理を停止しました" });
+    send("log", "\nStopped.\n");
+    send("status", { state: "idle" });
   }
   return { ok: stopped };
 });
 
 ipcMain.handle("answer", (_event, yes) => {
   if (!child || !child.stdin.writable) {
-    return { ok: false, error: "確認待ちの処理がありません。" };
+    return {
+      ok: false,
+      error: "Nothing waiting for confirmation. / 確認待ちの処理がありません。",
+    };
   }
   child.stdin.write(yes ? "y\n" : "n\n");
-  send("status", {
-    state: "running",
-    message: yes ? "採用して続行します" : "不採用のため再生成します",
-  });
+  send("status", { state: yes ? "accepted" : "rejected" });
   return { ok: true };
 });
 
@@ -353,11 +391,17 @@ ipcMain.handle("read-outputs", (_event, inputPath) => {
 
 ipcMain.handle("open-output", async (_event, inputPath) => {
   if (!inputPath) {
-    return { ok: false, error: "入力ファイルを選んでください。" };
+    return {
+      ok: false,
+      error: "Select an input file. / 入力ファイルを選んでください。",
+    };
   }
   const dir = workDirFor(inputPath);
   if (!fs.existsSync(dir)) {
-    return { ok: false, error: "作業フォルダがまだありません。" };
+    return {
+      ok: false,
+      error: "Work folder does not exist yet. / 作業フォルダがまだありません。",
+    };
   }
   const result = await shell.openPath(dir);
   if (result) {

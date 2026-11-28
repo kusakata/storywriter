@@ -58,7 +58,9 @@ NEWS_FEEDS = (
 )
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-OUTPUT_ROOT = SCRIPT_DIR / "output"
+OUTPUT_ROOT = Path(
+    os.environ.get("STORYWRITER_OUTPUT", str(SCRIPT_DIR / "output"))
+)
 
 DONE_MARK = "[済]"
 PENDING_MARK = "[未]"

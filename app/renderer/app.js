@@ -33,6 +33,7 @@ const els = {
   askNo: document.getElementById("ask-no"),
   ollamaToggle: document.getElementById("ollama-toggle"),
   ollamaBody: document.getElementById("ollama-body"),
+  lang: document.getElementById("lang"),
 };
 
 const state = {
@@ -41,7 +42,40 @@ const state = {
   waitingAsk: false,
   activeTab: "log",
   files: {},
+  statusKey: "statusPick",
+  fileNameIsDefault: true,
 };
+
+function t(key) {
+  return window.I18N.t(key);
+}
+
+function applyI18n() {
+  document.documentElement.lang = window.I18N.lang;
+  els.lang.value = window.I18N.lang;
+  for (const node of document.querySelectorAll("[data-i18n]")) {
+    const key = node.getAttribute("data-i18n");
+    if (!key) {
+      continue;
+    }
+    if (node === els.fileName && !state.fileNameIsDefault) {
+      continue;
+    }
+    if (node === els.fileView && !els.fileView.classList.contains("empty")) {
+      continue;
+    }
+    if (node === els.status) {
+      continue;
+    }
+    if (node === els.scenesLabel) {
+      continue;
+    }
+    node.textContent = t(key);
+  }
+  syncSceneLabel();
+  setStatusKey(state.statusKey);
+  renderFile();
+}
 
 function loadSettings() {
   try {
@@ -53,6 +87,7 @@ function loadSettings() {
     if (data.input) {
       state.input = data.input;
       els.fileName.textContent = data.input;
+      state.fileNameIsDefault = false;
     }
     if (data.scenes) {
       els.scenes.value = data.scenes;
@@ -118,7 +153,14 @@ function options() {
   };
 }
 
-function setStatus(message) {
+function setStatusKey(key, detail) {
+  state.statusKey = key || "statusPick";
+  const base = t(state.statusKey);
+  els.status.textContent = detail ? `${base}: ${detail}` : base;
+}
+
+function setStatusText(message) {
+  state.statusKey = "";
   els.status.textContent = message;
 }
 
@@ -164,7 +206,7 @@ function renderFile() {
     els.fileView.textContent = text;
   } else {
     els.fileView.classList.add("empty");
-    els.fileView.textContent = "まだファイルがありません";
+    els.fileView.textContent = t("emptyFile");
   }
 }
 
@@ -187,8 +229,8 @@ async function refreshOutputs() {
 
 function syncSceneLabel() {
   els.scenesLabel.textContent = els.plotOnly.checked
-    ? "プロットへ追加するシーン数"
-    : "シーン数";
+    ? t("scenesPlotOnly")
+    : t("scenes");
 }
 
 function setOllamaOpen(open) {
@@ -198,15 +240,13 @@ function setOllamaOpen(open) {
 
 async function startJob(kind) {
   if (!state.input) {
-    setStatus("入力ファイルを選んでください");
+    setStatusKey("statusPick");
     return;
   }
   saveSettings();
   hideAsk();
   if (kind === "writer" && els.fresh.checked) {
-    const ok = window.confirm(
-      "既存の世界観・プロット・本編を削除して最初から生成します。よろしいですか？",
-    );
+    const ok = window.confirm(t("confirmFresh"));
     if (!ok) {
       return;
     }
@@ -214,14 +254,15 @@ async function startJob(kind) {
   els.log.textContent = "";
   setTab("log");
   setRunning(true);
+  setStatusKey("statusRunning");
   const result =
     kind === "writer"
       ? await window.storywriter.runWriter(options())
       : await window.storywriter.runAfterword(options());
   if (!result.ok) {
     setRunning(false);
-    setStatus(result.error || "起動に失敗しました");
-    appendLog(`${result.error || "起動に失敗しました"}\n`);
+    setStatusText(result.error || t("launchFailed"));
+    appendLog(`${result.error || t("launchFailed")}\n`);
   }
 }
 
@@ -233,8 +274,9 @@ els.pickFile.addEventListener("click", async () => {
   state.input = selected;
   els.fileName.textContent = selected;
   els.fileName.title = selected;
+  state.fileNameIsDefault = false;
   saveSettings();
-  setStatus("作業フォルダを読み込みました");
+  setStatusKey("loadedWorkDir");
   await refreshOutputs();
 });
 
@@ -247,6 +289,11 @@ els.ollamaToggle.addEventListener("click", () => {
   const open = els.ollamaToggle.getAttribute("aria-expanded") === "true";
   setOllamaOpen(!open);
   saveSettings();
+});
+
+els.lang.addEventListener("change", () => {
+  window.I18N.setLang(els.lang.value);
+  applyI18n();
 });
 
 for (const id of [
@@ -271,12 +318,13 @@ els.stop.addEventListener("click", async () => {
   await window.storywriter.stop();
   hideAsk();
   setRunning(false);
+  setStatusKey("statusStopped");
 });
 
 els.openOutput.addEventListener("click", async () => {
   const result = await window.storywriter.openOutput(state.input);
   if (!result.ok) {
-    setStatus(result.error || "フォルダを開けませんでした");
+    setStatusText(result.error || t("folderOpenFailed"));
   }
 });
 
@@ -301,10 +349,31 @@ els.askNo.addEventListener("click", async () => {
 window.storywriter.onLog((chunk) => appendLog(chunk));
 window.storywriter.onInteractive((payload) => {
   showAsk(payload.kind, payload.body);
+  setStatusKey("statusAsk");
 });
 window.storywriter.onStatus((payload) => {
-  setStatus(payload.message || "");
-  if (payload.state === "running") {
+  const map = {
+    running: "statusRunning",
+    ask: "statusAsk",
+    done: "statusDone",
+    idle: "statusStopped",
+    error: "statusError",
+    accepted: "statusAccepted",
+    rejected: "statusRejected",
+  };
+  const key = map[payload.state];
+  if (key) {
+    if (payload.state === "error" && payload.message) {
+      setStatusText(`${t("statusError")}: ${payload.message}`);
+    } else if (payload.state === "running" && payload.message) {
+      setStatusText(payload.message);
+    } else {
+      setStatusKey(key);
+    }
+  } else if (payload.message) {
+    setStatusText(payload.message);
+  }
+  if (payload.state === "running" || payload.state === "ask") {
     setRunning(true);
   }
   if (
@@ -323,7 +392,7 @@ window.storywriter.onOutputs((payload) => {
 });
 
 loadSettings();
-syncSceneLabel();
+applyI18n();
 if (state.input) {
   refreshOutputs();
 }

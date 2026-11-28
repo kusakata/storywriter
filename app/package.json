@@ -1,14 +1,91 @@
 {
   "name": "storywriter-desktop",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "storywriter / afterword のグラフィカルフロントエンド",
+  "description": "Graphical frontend for storywriter / afterword",
+  "author": "kusakata",
+  "license": "MIT",
   "main": "main.js",
   "scripts": {
-    "start": "node start.js"
+    "start": "node start.js",
+    "dist": "electron-builder --publish never",
+    "dist:linux": "electron-builder --linux AppImage tar.gz --publish never",
+    "dist:win": "electron-builder --win portable zip --x64 --publish never",
+    "dist:mac": "electron-builder --mac zip --x64 --arm64 --publish never",
+    "dist:all": "electron-builder --linux AppImage tar.gz --win portable zip --x64 --publish never"
   },
   "devDependencies": {
-    "electron": "^33.2.1"
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "jp.kusakata.storywriter",
+    "productName": "Storywriter",
+    "copyright": "Copyright © kusakata",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "start.js",
+      "icon.svg",
+      "renderer/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "..",
+        "to": "project",
+        "filter": [
+          "storywriter.py",
+          "afterword.py",
+          "README.md",
+          "README.ja.md"
+        ]
+      }
+    ],
+    "linux": {
+      "target": [
+        "AppImage",
+        "tar.gz"
+      ],
+      "category": "Office",
+      "icon": "build/icons",
+      "desktop": {
+        "Name": "Storywriter",
+        "Comment": "Continue novels with Ollama / Ollama で小説の続きを書く",
+        "Keywords": "novel;writing;ollama;小説;"
+      },
+      "artifactName": "${productName}-${version}-linux-${arch}.${ext}"
+    },
+    "win": {
+      "target": [
+        "portable",
+        "zip"
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "${productName}-${version}-win-${arch}.${ext}"
+    },
+    "mac": {
+      "target": [
+        "zip"
+      ],
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.icns",
+      "artifactName": "${productName}-${version}-mac-${arch}.${ext}"
+    },
+    "portable": {
+      "artifactName": "${productName}-${version}-win-${arch}-portable.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "kusakata",
+        "repo": "storywriter"
+      }
+    ]
   },
   "allowScripts": {
     "electron@33.4.11": true
