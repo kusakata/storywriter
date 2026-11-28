@@ -3,15 +3,20 @@ Version=1.0
 Type=Application
 Name=Storywriter
 GenericName=Novel continuation tool
+GenericName[ja]=小説続き執筆ツール
 Comment=Continue novels with Ollama / Ollama で小説の続きを書く
 Comment[ja]=Ollama で小説の続きとあとがきを書く
-Exec=/home/kusakata/ドキュメント/storywriter/app/launch.sh
-Path=/home/kusakata/ドキュメント/storywriter/app
-Icon=/home/kusakata/ドキュメント/storywriter/app/icon.svg
-TryExec=/home/kusakata/ドキュメント/storywriter/app/node_modules/electron/dist/electron
+# Do not copy this file as-is. Paths must match the install location.
+# Generate a desktop entry with:
+#   ./app/install-desktop.sh
+Exec=storywriter
+Path=
+Icon=storywriter
+TryExec=storywriter
 Terminal=false
 StartupNotify=true
 StartupWMClass=Storywriter
 Categories=Office;TextEditor;
 MimeType=text/plain;text/markdown;
 Keywords=novel;writing;ollama;小説;
+X-Storywriter-Note=Run app/install-desktop.sh to install with absolute paths for this machine.

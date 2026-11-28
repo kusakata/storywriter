@@ -86,9 +86,12 @@ UI は **日本語** と **English** に対応しています（サイドバー�
 
 ### Linux の `.desktop`
 
+`storywriter.desktop` をそのままコピーしないでください（個人PC向けの絶対パスは書きません）。アプリ本体の場所からインストールスクリプトを実行すると、そのマシン向けのパスで登録されます。
+
 ```bash
-chmod +x app/launch.sh
-cp storywriter.desktop ~/.local/share/applications/
+chmod +x app/launch.sh app/install-desktop.sh
+./app/install-desktop.sh
+# 削除: ./app/install-desktop.sh --uninstall
 ```
 
 ## 出力

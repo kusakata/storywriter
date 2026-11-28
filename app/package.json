@@ -1,6 +1,6 @@
 {
   "name": "storywriter-desktop",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "Graphical frontend for storywriter / afterword",
   "author": "kusakata",
@@ -31,6 +31,8 @@
       "preload.js",
       "start.js",
       "icon.svg",
+      "launch.sh",
+      "install-desktop.sh",
       "renderer/**/*",
       "package.json"
     ],
@@ -44,6 +46,20 @@
           "README.md",
           "README.ja.md"
         ]
+      }
+    ],
+    "extraFiles": [
+      {
+        "from": "install-desktop.sh",
+        "to": "install-desktop.sh"
+      },
+      {
+        "from": "icon.svg",
+        "to": "icon.svg"
+      },
+      {
+        "from": "launch.sh",
+        "to": "launch.sh"
       }
     ],
     "linux": {

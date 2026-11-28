@@ -86,9 +86,12 @@ You still need Python 3.10+ and Ollama on the host. Packaged builds look for `py
 
 ### Linux `.desktop`
 
+Do not copy `storywriter.desktop` as-is (it has no machine-specific paths). Install from the app directory or an unpacked Linux release so paths resolve on that machine:
+
 ```bash
-chmod +x app/launch.sh
-cp storywriter.desktop ~/.local/share/applications/
+chmod +x app/launch.sh app/install-desktop.sh
+./app/install-desktop.sh
+# remove with: ./app/install-desktop.sh --uninstall
 ```
 
 ## Output
